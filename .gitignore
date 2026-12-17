@@ -1,0 +1,11 @@
+# Ambiente virtual Python
+.venv/
+venv/
+
+# Cache Python e Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Variáveis de ambiente / credenciais locais
+.env
