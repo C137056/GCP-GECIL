@@ -29,13 +29,18 @@ def ler_imagem_bytes(
         return finalizar_resultado(resultado)
 
     cfg.configure_pytesseract()
+    lang_ocr = cfg.resolve_lang()
 
     try:
         image = Image.open(io.BytesIO(conteudo_bytes)).convert("L")
         resultado["tem_imagens"] = True
         resultado["valido"] = True
 
-        text_extraido = pytesseract.image_to_string(image, lang=cfg.lang)
+        text_extraido = pytesseract.image_to_string(image, lang=lang_ocr)
+        if lang_ocr != cfg.lang:
+            resultado["detalhes"].append(
+                f"Aviso: idioma '{cfg.lang}' indisponível no Tesseract; usado '{lang_ocr}'."
+            )
         resultado["texto_extraido"] = text_extraido.strip()
 
         if text_extraido and text_extraido.strip():

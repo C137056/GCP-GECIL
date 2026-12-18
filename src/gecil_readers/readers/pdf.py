@@ -39,6 +39,11 @@ def _executar_ocr_pdf(
         )
 
     cfg.configure_pytesseract()
+    lang_ocr = cfg.resolve_lang()
+    if lang_ocr != cfg.lang:
+        detalhes.append(
+            f"Aviso: idioma '{cfg.lang}' indisponível no Tesseract; usado '{lang_ocr}'."
+        )
 
     try:
         doc = fitz.open(stream=conteudo_bytes, filetype="pdf")
@@ -57,7 +62,7 @@ def _executar_ocr_pdf(
                         img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("L")
                         img = ImageOps.autocontrast(img)
                         text_ocr = pytesseract.image_to_string(
-                            img, lang=cfg.lang, config=tesseract_cfg
+                            img, lang=lang_ocr, config=tesseract_cfg
                         )
                         if text_ocr and text_ocr.strip():
                             texto_ocr_pagina[page_index] = text_ocr
@@ -85,7 +90,7 @@ def _executar_ocr_pdf(
                             img = img.convert("RGB")
                         img = ImageOps.autocontrast(img.convert("L"))
                         text_ocr = pytesseract.image_to_string(
-                            img, lang=cfg.lang, config=tesseract_cfg
+                            img, lang=lang_ocr, config=tesseract_cfg
                         )
                         if text_ocr and text_ocr.strip():
                             if texto_ocr_imagens[page_index]:
@@ -156,11 +161,18 @@ def ler_pdf_bytes(
         # Detecção de imagens via XObject
         for i, pagina in enumerate(leitor_pdf.pages):
             try:
-                resources = pagina.get("/Resources", {})
-                if "/XObject" in resources:
-                    xobj = resources["/XObject"].get_object()
+                resources = pagina.get("/Resources")
+                if hasattr(resources, "get_object"):
+                    resources = resources.get_object()
+                if isinstance(resources, dict) and "/XObject" in resources:
+                    xobj = resources["/XObject"]
+                    if hasattr(xobj, "get_object"):
+                        xobj = xobj.get_object()
                     for obj in xobj:
-                        if xobj[obj].get("/Subtype") == "/Image":
+                        obj_val = xobj[obj]
+                        if hasattr(obj_val, "get_object"):
+                            obj_val = obj_val.get_object()
+                        if obj_val.get("/Subtype") == "/Image":
                             resultado["tem_imagens"] = True
                             break
                 if resultado["tem_imagens"]:

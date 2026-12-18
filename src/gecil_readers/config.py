@@ -42,3 +42,21 @@ class OCRConfig:
         if path:
             pytesseract.pytesseract.tesseract_cmd = path
         return True
+
+    def resolve_lang(self) -> str:
+        """Retorna `self.lang` se disponível no Tesseract, ou faz fallback para `eng`/disponível."""
+        try:
+            import pytesseract
+
+            disponiveis = set(pytesseract.get_languages(config=""))
+            solicitados = [p.strip() for p in self.lang.split("+") if p.strip()]
+            validos = [p for p in solicitados if p in disponiveis]
+            if validos:
+                return "+".join(validos)
+            if "eng" in disponiveis:
+                return "eng"
+            if disponiveis:
+                return sorted(disponiveis)[0]
+        except Exception:
+            pass
+        return self.lang
