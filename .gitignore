@@ -2,6 +2,11 @@
 .venv/
 venv/
 
+# Empacotamento Python
+*.egg-info/
+build/
+dist/
+
 # Cache Python e Jupyter
 __pycache__/
 *.py[cod]

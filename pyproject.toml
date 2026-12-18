@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gecil-readers"
+version = "0.1.0"
+description = "Biblioteca reutilizável para leitura, extração de texto (com OCR) e validação de arquivos no GCS ou localmente."
+requires-python = ">=3.10"
+dependencies = [
+    "google-cloud-storage",
+    "pandas",
+    "PyPDF2",
+    "Pillow",
+    "python-docx",
+    "openpyxl",
+    "extract-msg",
+    "pytesseract",
+    "python-pptx",
+    "PyMuPDF",
+    "beautifulsoup4",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
