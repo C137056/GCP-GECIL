@@ -17,6 +17,7 @@ from gecil_readers import (
     ler_txt_bytes,
     ler_xlsx_bytes,
     validar_arquivo,
+    varrer_bucket_gcs,
 )
 
 
@@ -80,6 +81,47 @@ class TestGecilReaders(unittest.TestCase):
         res_desc = validar_arquivo("arquivo.xyz", conteudo_bytes=b"123")
         self.assertFalse(res_desc["valido"])
         self.assertEqual(res_desc["tipo_arquivo"], "DESCONHECIDO")
+
+    def test_varrer_bucket_gcs_inclui_dh_carga(self):
+        class _FakeBlob:
+            def __init__(self, name, data):
+                self.name = name
+                self._data = data
+
+            def exists(self):
+                return True
+
+            def download_as_bytes(self):
+                return self._data
+
+        class _FakeBucket:
+            def __init__(self, blobs):
+                self._blobs = {b.name: b for b in blobs}
+
+            def blob(self, name):
+                return self._blobs[name]
+
+        class _FakeClient:
+            def __init__(self, blobs):
+                self._blobs = blobs
+                self._bucket = _FakeBucket(blobs)
+
+            def get_bucket(self, name):
+                return self._bucket
+
+            def list_blobs(self, bucket, prefix=None):
+                return self._blobs
+
+        fake_client = _FakeClient(
+            [
+                _FakeBlob("a.txt", b"Texto A"),
+                _FakeBlob("b.txt", b"Texto B"),
+            ]
+        )
+        df = varrer_bucket_gcs("meu-bucket", client=fake_client, verbose=False)
+        self.assertEqual(len(df), 2)
+        self.assertIn("dh_carga", df.columns)
+        self.assertEqual(df["dh_carga"].iloc[0], df["dh_carga"].iloc[1])
 
 
 if __name__ == "__main__":

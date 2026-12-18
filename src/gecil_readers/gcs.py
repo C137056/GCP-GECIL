@@ -52,11 +52,15 @@ def varrer_bucket_gcs(
     extensoes: Optional[Iterable[str]] = None,
     ocr_config: Optional[OCRConfig] = None,
     client: Any = None,
+    dh_carga: Optional[str] = None,
     verbose: bool = True,
 ) -> pd.DataFrame:
     """Varre um bucket/prefixo no GCS, valida os arquivos e retorna um DataFrame pronto para o BigQuery."""
     from .dispatcher import EXTENSOES_SUPORTADAS, validar_arquivo
 
+    dh_carga_execucao = dh_carga or pd.Timestamp.now("UTC").strftime(
+        "%Y-%m-%d %H:%M:%S.%f%z"
+    )
     extensoes_permitidas = {
         e.lower().lstrip(".") for e in (extensoes or EXTENSOES_SUPORTADAS)
     }
@@ -109,6 +113,7 @@ def varrer_bucket_gcs(
                     "tp_arquivo": res["tipo_arquivo"],
                     "ic_valido": res["valido"],
                     "dh_validacao": dh_validacao_str,
+                    "dh_carga": dh_carga_execucao,
                     "ic_existe": res["existe"],
                     "ic_tem_texto": res["tem_texto"],
                     "ic_tem_imagens": res["tem_imagens"],
@@ -130,6 +135,7 @@ def varrer_bucket_gcs(
                     "tp_arquivo": "ERRO_PROCESSAMENTO",
                     "ic_valido": False,
                     "dh_validacao": dh_validacao_str,
+                    "dh_carga": dh_carga_execucao,
                     "ic_existe": False,
                     "ic_tem_texto": False,
                     "ic_tem_imagens": False,
@@ -148,6 +154,7 @@ def varrer_bucket_gcs(
                 "tp_arquivo",
                 "ic_valido",
                 "dh_validacao",
+                "dh_carga",
                 "ic_existe",
                 "ic_tem_texto",
                 "ic_tem_imagens",
