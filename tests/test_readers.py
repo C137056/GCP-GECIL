@@ -1,7 +1,9 @@
 """Testes unitários básicos para a biblioteca gecil_readers."""
 
 import io
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from pptx import Presentation
 
 from gecil_readers import (
     OCRConfig,
+    ler_com_markitdown_bytes,
     ler_csv_bytes,
     ler_docx_bytes,
     ler_pptx_bytes,
@@ -42,10 +45,22 @@ class TestGecilReaders(unittest.TestCase):
         buf = io.BytesIO()
         doc = Document()
         doc.add_paragraph("Relatório de Auditoria")
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Item"
+        table.cell(0, 1).text = "Status"
+        table.cell(1, 0).text = "Evidência 1"
+        table.cell(1, 1).text = "Conforme"
+        doc.add_paragraph("Conclusão final")
         doc.save(buf)
+
         res = ler_docx_bytes(buf.getvalue(), "doc.docx")
         self.assertTrue(res["valido"])
-        self.assertIn("Relatório de Auditoria", res["texto_extraido"])
+        texto = res["texto_extraido"]
+        self.assertIn("Relatório de Auditoria", texto)
+        self.assertIn("| Item | Status |\n| --- | --- |\n| Evidência 1 | Conforme |", texto)
+        self.assertIn("Conclusão final", texto)
+        self.assertLess(texto.index("Relatório de Auditoria"), texto.index("| Item | Status |"))
+        self.assertLess(texto.index("| Evidência 1 | Conforme |"), texto.index("Conclusão final"))
 
     def test_ler_xlsx_bytes(self):
         buf = io.BytesIO()
@@ -57,7 +72,7 @@ class TestGecilReaders(unittest.TestCase):
         res = ler_xlsx_bytes(buf.getvalue(), "planilha.xlsx")
         self.assertTrue(res["valido"])
         self.assertEqual(res["num_paginas"], 1)
-        self.assertIn("Risco de TI", res["texto_extraido"])
+        self.assertIn("| Risco | Categoria |\n| --- | --- |\n| Falha de acesso | Risco de TI |", res["texto_extraido"])
 
     def test_ler_pptx_bytes(self):
         buf = io.BytesIO()
@@ -122,6 +137,35 @@ class TestGecilReaders(unittest.TestCase):
         self.assertEqual(len(df), 2)
         self.assertIn("dh_carga", df.columns)
         self.assertEqual(df["dh_carga"].iloc[0], df["dh_carga"].iloc[1])
+
+    def test_ler_com_markitdown_bytes_mock_e_ausente(self):
+        # Sem markitdown instalado no ambiente offline
+        res_sem = ler_com_markitdown_bytes(b"<html></html>", "html", "pagina.html")
+        self.assertFalse(res_sem["valido"])
+        self.assertIn("markitdown", res_sem["detalhes"].lower())
+
+        # Com módulo markitdown simulado
+        fake_mod = types.ModuleType("markitdown")
+
+        class _FakeResult:
+            text_content = "# Título\n\nConteúdo HTML"
+
+        class _FakeMarkItDown:
+            def convert_stream(self, stream, file_extension=""):
+                return _FakeResult()
+
+        fake_mod.MarkItDown = _FakeMarkItDown
+        old = sys.modules.get("markitdown")
+        sys.modules["markitdown"] = fake_mod
+        try:
+            res_com = validar_arquivo("pagina.html", conteudo_bytes="<h1>Título</h1>".encode("utf-8"))
+            self.assertTrue(res_com["valido"])
+            self.assertIn("Conteúdo HTML", res_com["texto_extraido"])
+        finally:
+            if old is None:
+                sys.modules.pop("markitdown", None)
+            else:
+                sys.modules["markitdown"] = old
 
 
 if __name__ == "__main__":

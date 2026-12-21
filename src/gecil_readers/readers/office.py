@@ -2,19 +2,46 @@
 
 import io
 import traceback
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from ..models import finalizar_resultado, novo_resultado
 
 
+def _limpar_celula_md(valor: Any) -> str:
+    """Normaliza o texto de uma célula para não quebrar a tabela Markdown."""
+    if valor is None:
+        return ""
+    return " ".join(str(valor).replace("|", "\\|").splitlines()).strip()
+
+
+def _formatar_tabela_markdown(linhas: List[List[Any]]) -> str:
+    """Converte uma matriz de linhas/células em tabela Markdown."""
+    linhas_limpas = [[_limpar_celula_md(c) for c in row] for row in linhas]
+    linhas_limpas = [row for row in linhas_limpas if any(cell for cell in row)]
+    if not linhas_limpas:
+        return ""
+
+    num_cols = max(len(row) for row in linhas_limpas)
+    linhas_norm = [row + [""] * (num_cols - len(row)) for row in linhas_limpas]
+
+    cabecalho = "| " + " | ".join(linhas_norm[0]) + " |"
+    separador = "| " + " | ".join(["---"] * num_cols) + " |"
+    corpo = ["| " + " | ".join(row) + " |" for row in linhas_norm[1:]]
+    return "\n".join([cabecalho, separador, *corpo])
+
+
 def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, Any]:
-    """Valida e extrai texto de um arquivo DOCX a partir de bytes."""
+    """Valida e extrai texto de DOCX, mantendo parágrafos normais e tabelas em Markdown."""
     resultado = novo_resultado(nome_arquivo, "DOCX")
     resultado["tamanho_bytes"] = len(conteudo_bytes)
     resultado["existe"] = True
 
     try:
         from docx import Document
+        from docx.oxml.table import CT_Tbl
+        from docx.oxml.text.paragraph import CT_P
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
     except ImportError:
         resultado["detalhes"].append(
             "Erro: python-docx não está instalado. Validação de DOCX impossível."
@@ -23,14 +50,32 @@ def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, A
 
     try:
         document = Document(io.BytesIO(conteudo_bytes))
-        full_text = "\n".join(
-            para.text.strip() for para in document.paragraphs if para.text.strip()
-        )
+        blocos: List[str] = []
+        qtd_tabelas = 0
+
+        for child in document.element.body.iterchildren():
+            if isinstance(child, CT_P):
+                texto = Paragraph(child, document).text.strip()
+                if texto:
+                    blocos.append(texto)
+            elif isinstance(child, CT_Tbl):
+                tabela = Table(child, document)
+                matriz = [[cell.text for cell in row.cells] for row in tabela.rows]
+                md_tabela = _formatar_tabela_markdown(matriz)
+                if md_tabela:
+                    qtd_tabelas += 1
+                    blocos.append(md_tabela)
+
+        full_text = "\n\n".join(blocos)
 
         if full_text:
             resultado["tem_texto"] = True
             resultado["detalhes"].append(
                 f"DOCX contém texto ({len(full_text)} caracteres)."
+            )
+        if qtd_tabelas > 0:
+            resultado["detalhes"].append(
+                f"DOCX contém {qtd_tabelas} tabela(s) convertida(s) para Markdown."
             )
         resultado["texto_extraido"] = full_text
 
@@ -56,7 +101,7 @@ def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, A
 
 
 def ler_xlsx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, Any]:
-    """Valida e extrai texto de planilhas XLSX a partir de bytes."""
+    """Valida e extrai planilhas XLSX preservando a estrutura como tabelas Markdown."""
     resultado = novo_resultado(nome_arquivo, "XLSX")
     resultado["tamanho_bytes"] = len(conteudo_bytes)
     resultado["existe"] = True
@@ -76,26 +121,22 @@ def ler_xlsx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, A
             resultado["detalhes"].append("Excel não possui nenhuma planilha.")
             return finalizar_resultado(resultado)
 
-        full_excel_text = []
+        blocos_planilhas: List[str] = []
         has_data = False
         for sheet_name in workbook.sheetnames:
             sheet = workbook[sheet_name]
-            for row in sheet.iter_rows():
-                row_text = [
-                    str(cell.value).strip()
-                    for cell in row
-                    if cell.value is not None
-                ]
-                if row_text:
-                    has_data = True
-                    full_excel_text.append(" ".join(row_text))
+            linhas_sheet = [list(row) for row in sheet.iter_rows(values_only=True)]
+            md_sheet = _formatar_tabela_markdown(linhas_sheet)
+            if md_sheet:
+                has_data = True
+                blocos_planilhas.append(f"### Planilha: {sheet_name}\n{md_sheet}")
 
-        resultado["texto_extraido"] = "\n".join(full_excel_text)
+        resultado["texto_extraido"] = "\n\n".join(blocos_planilhas)
         if has_data:
             resultado["valido"] = True
             resultado["tem_texto"] = True
             resultado["detalhes"].append(
-                f"Excel válido com {resultado['num_paginas']} planilhas e dados detectados."
+                f"Excel válido com {resultado['num_paginas']} planilhas e dados detectados (Markdown)."
             )
         else:
             resultado["detalhes"].append(

@@ -21,5 +21,8 @@ dependencies = [
     "beautifulsoup4",
 ]
 
+[project.optional-dependencies]
+markitdown = ["markitdown[all]"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

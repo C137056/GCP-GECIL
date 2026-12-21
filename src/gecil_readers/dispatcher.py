@@ -8,6 +8,8 @@ from .config import OCRConfig
 from .gcs import download_blob_as_bytes
 from .models import finalizar_resultado, novo_resultado
 from .readers import (
+    EXTENSOES_MARKITDOWN,
+    ler_com_markitdown_bytes,
     ler_csv_bytes,
     ler_docx_bytes,
     ler_imagem_bytes,
@@ -29,6 +31,7 @@ EXTENSOES_SUPORTADAS = (
     "jpeg",
     "jpg",
     "png",
+    *EXTENSOES_MARKITDOWN,
 )
 
 
@@ -78,6 +81,10 @@ def validar_arquivo(
         "jpg": lambda b: ler_imagem_bytes(b, origem_str, ocr_config=ocr_config),
         "png": lambda b: ler_imagem_bytes(b, origem_str, ocr_config=ocr_config),
     }
+    for _ext_md in EXTENSOES_MARKITDOWN:
+        leitores[_ext_md] = (
+            lambda b, _ext=_ext_md: ler_com_markitdown_bytes(b, _ext, origem_str)
+        )
 
     leitor = leitores.get(extensao)
     if leitor is None:
