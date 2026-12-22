@@ -30,6 +30,33 @@ def _formatar_tabela_markdown(linhas: List[List[Any]]) -> str:
     return "\n".join([cabecalho, separador, *corpo])
 
 
+def _extrair_blocos_xml_docx(
+    elemento: Any,
+    document: Any,
+    blocos: List[str],
+    contagem: Dict[str, int],
+) -> None:
+    """Percorre recursivamente o XML do DOCX (incluindo Content Controls <w:sdt>) na ordem real."""
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    for child in elemento.iterchildren():
+        tag = getattr(child, "tag", "")
+        if tag.endswith("}p"):
+            texto = Paragraph(child, document).text.strip()
+            if texto:
+                blocos.append(texto)
+        elif tag.endswith("}tbl"):
+            tabela = Table(child, document)
+            matriz = [[cell.text for cell in row.cells] for row in tabela.rows]
+            md_tabela = _formatar_tabela_markdown(matriz)
+            if md_tabela:
+                contagem["tabelas"] += 1
+                blocos.append(md_tabela)
+        else:
+            _extrair_blocos_xml_docx(child, document, blocos, contagem)
+
+
 def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, Any]:
     """Valida e extrai texto de DOCX, mantendo parágrafos normais e tabelas em Markdown."""
     resultado = novo_resultado(nome_arquivo, "DOCX")
@@ -38,10 +65,6 @@ def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, A
 
     try:
         from docx import Document
-        from docx.oxml.table import CT_Tbl
-        from docx.oxml.text.paragraph import CT_P
-        from docx.table import Table
-        from docx.text.paragraph import Paragraph
     except ImportError:
         resultado["detalhes"].append(
             "Erro: python-docx não está instalado. Validação de DOCX impossível."
@@ -51,20 +74,9 @@ def ler_docx_bytes(conteudo_bytes: bytes, nome_arquivo: str = "") -> Dict[str, A
     try:
         document = Document(io.BytesIO(conteudo_bytes))
         blocos: List[str] = []
-        qtd_tabelas = 0
-
-        for child in document.element.body.iterchildren():
-            if isinstance(child, CT_P):
-                texto = Paragraph(child, document).text.strip()
-                if texto:
-                    blocos.append(texto)
-            elif isinstance(child, CT_Tbl):
-                tabela = Table(child, document)
-                matriz = [[cell.text for cell in row.cells] for row in tabela.rows]
-                md_tabela = _formatar_tabela_markdown(matriz)
-                if md_tabela:
-                    qtd_tabelas += 1
-                    blocos.append(md_tabela)
+        contagem = {"tabelas": 0}
+        _extrair_blocos_xml_docx(document.element.body, document, blocos, contagem)
+        qtd_tabelas = contagem["tabelas"]
 
         full_text = "\n\n".join(blocos)
 

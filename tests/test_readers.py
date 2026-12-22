@@ -62,6 +62,33 @@ class TestGecilReaders(unittest.TestCase):
         self.assertLess(texto.index("Relatório de Auditoria"), texto.index("| Item | Status |"))
         self.assertLess(texto.index("| Evidência 1 | Conforme |"), texto.index("Conclusão final"))
 
+    def test_ler_docx_tabela_em_content_control_sdt(self):
+        from docx.oxml import OxmlElement
+
+        buf = io.BytesIO()
+        doc = Document()
+        doc.add_paragraph("Cabeçalho")
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Campo"
+        table.cell(0, 1).text = "Valor"
+        table.cell(1, 0).text = "Risco"
+        table.cell(1, 1).text = "Alto"
+
+        # Move a tabela para dentro de <w:sdt><w:sdtContent>...</w:sdtContent></w:sdt>
+        tbl_el = table._tbl
+        doc.element.body.remove(tbl_el)
+        sdt = OxmlElement("w:sdt")
+        sdt_content = OxmlElement("w:sdtContent")
+        sdt_content.append(tbl_el)
+        sdt.append(sdt_content)
+        doc.element.body.append(sdt)
+        doc.save(buf)
+
+        res = ler_docx_bytes(buf.getvalue(), "template_sdt.docx")
+        self.assertTrue(res["valido"])
+        self.assertIn("| Campo | Valor |\n| --- | --- |\n| Risco | Alto |", res["texto_extraido"])
+        self.assertIn("1 tabela(s) convertida(s) para Markdown", res["detalhes"])
+
     def test_ler_xlsx_bytes(self):
         buf = io.BytesIO()
         wb = openpyxl.Workbook()
