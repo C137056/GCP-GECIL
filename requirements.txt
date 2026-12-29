@@ -5,6 +5,9 @@ google-cloud-bigquery
 db-dtypes
 google-cloud-aiplatform
 
+# Databricks
+databricks-sql-connector
+
 # Dados, ML e visualização
 pandas
 pyarrow
